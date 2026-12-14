@@ -35,6 +35,7 @@ const SPECIES = {
   penguin: { body: "#35425E", shade: "#2E3A52", eye: "#1B2130", badge: "#F2A33A", round: true },
   arch: { body: "#3186FF", shade: "#E8743B", eye: "#14131f", badge: "#F4E9DC", arch: true, legs: [70, 126], legW: 54 },
   pi: { body: "#9B4DFF", shade: "#ED4ABF", eye: "#5AD8E6", badge: "#5AD8E6", face: "#0F0A14" },
+  lynx: { body: "#94e2d5", shade: "#387579", eye: "#181825", badge: "#fab387", lynx: true, legs: [58, 154], legW: 38 },
   sheep: { body: "#F1E7D3", shade: "#4A3B33", eye: "#FFFFFF", badge: "#E8744F", face: "#4A3B33" },
 };
 
@@ -45,6 +46,7 @@ const AGENTS = [
   { match: (k) => k.includes("opencode"), species: "penguin", role: "Platform Engineer" },
   { match: (k) => k.includes("antigravity") || k === "agy", species: "arch", role: "Systems Architect" },
   { match: (k) => k === "omp" || k.includes("oh my pi"), species: "pi", role: "Pi Engineer" },
+  { match: (k) => k === "pi", species: "lynx", role: "Pi Coder" },
 ];
 export function agentOf(key) {
   const k = String(key ?? "").toLowerCase();
@@ -337,7 +339,13 @@ export function duckMood(m, height, { still = false, species = "crab", pace = 1 
   let group = div().absolute().left(px(ROOM)).top(0).w(px(250)).h(px(207))
     .child(leftClaw)
     .child(rightClaw)
-    .when(!sp.bot && !sp.arch && !sp.round, (el) => el.child(rect(25, 0, 200, 200, BODY)))
+    .when(!sp.lynx && !sp.bot && !sp.arch && !sp.round, (el) => el.child(rect(25, 0, 200, 200, BODY)))
+    .when(Boolean(sp.lynx), el => el
+      .child(rect(25, 30, 200, 170, BODY))
+      .children([32, 166].flatMap(x => [rect(x, 0, 52, 34, BODY), rect(x + 12, 10, 28, 20, "#f5c2e7")]))
+      .child(rect(109, 30, 32, 22, SHADE)).child(rect(113, 79, 24, 12, EYE))
+      .child(rect(25, 104, 200, 16, BADGE))
+      .child(rect(78, 138, 66, 12, SHADE)).child(rect(90, 150, 12, 34, SHADE)).child(rect(120, 150, 12, 34, SHADE)))
     .when(Boolean(sp.arch), (el) => el.children(ARCH.map(([x, y, w, h, c]) => rect(x, y, w, h, c))))
     .when(Boolean(sp.round), (el) => el.children(PENGUIN.map(([x, y, w, h, c]) => rect(x, y, w, h, c))))
     .when(Boolean(sp.bot), (el) => el

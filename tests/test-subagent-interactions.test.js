@@ -124,10 +124,10 @@ function makeHarness(initial = {}) {
     props: () => state.props,
     theme: () => THEME,
     settings: () => state.settings,
-    window: () => ({ platform: state.platform, visible: true }),
+    window: () => ({ platform: state.platform, visible: state.visible ?? true }),
     layout: () => ({ id: "sidebar", size: { px: 320 } }),
     keys: () => [],
-    checking: () => true,
+    checking: () => initial.checking ?? true,
     appHome: () => "/tmp/herdr-test",
     shared: (k) => state.shared[k],
     setShared: (k, v) => { state.shared[k] = v; },
@@ -162,22 +162,10 @@ function makeHarness(initial = {}) {
     }),
     yHorizon: () => 160,
     Editor: class {},
-    checkPixelHqUpdate: async () => {},
-    executePixelHqUpdate: async () => {},
-    getPixelHqChangelog: () => ({ label: "", entries: [] }),
-    readInstalledRelease: async () => null,
-    restorePixelHqUpdate: async () => {},
-    snapshot: async () => new Map(),
+    snapshot: initial.snapshot ?? (async () => new Map()),
     clashes: () => new Map(),
     hire: async () => ({ path: "/tmp", branch: "x", reused: false }),
     agentTaskArgv: () => [],
-    setupOpenCode: async () => {},
-    setupOpenCodeHp: async () => {},
-    setupHermes: async () => {},
-    announceHermes: () => {},
-    setupClaude: async () => {},
-    setupAntigravity: async () => {},
-    setupCodex: async () => {},
     openHire: () => {},
     doHire: async () => {},
     localStorage: {
@@ -192,13 +180,70 @@ function makeHarness(initial = {}) {
   const vals = Object.values(env);
 
   const duck = new Function(...keys, `${duckSrc}\nreturn { agentOf, speciesOf, duckWidth, duckMood, mood, DUCK_CENTER, IDLE_SNOOZE, IDLE_URGE };`)(...vals);
-  const helpers = new Function(...keys, "speciesOf", "mood", `${helpersSrc}\nreturn { openFigures, find, box, narrow, toggleSidebar, leadPanes, title, RANK, kidStatus, ancestorAgentOf, blockedSubAgents, sortOf, SECTION, SECTION_STATUS, activityAll, dayKey, freshDay, duration, modelOf, vitalsTip, vitalsBars, progOf, CODEX_VITALS_PY, agyTranscriptVitals };`)(...vals, duck.speciesOf, duck.mood);
-  const dialogs = new Function(...keys, ...Object.keys(duck), ...Object.keys(helpers), `${dialogsSrc}\nreturn { sortMenu, needsYou, workloadRows, workloadHeight, workloadView, todayView, changelog };`)(...vals, ...Object.values(duck), ...Object.values(helpers));
+  const helpers = new Function(...keys, "speciesOf", "mood", `${helpersSrc}\nreturn { openFigures, find, box, narrow, toggleSidebar, leadPanes, title, RANK, kidStatus, ancestorAgentOf, blockedSubAgents, sortOf, SECTION, SECTION_STATUS, activityAll, dayKey, freshDay, duration, modelOf, vitalsTip, vitalsBars, progOf };`)(...vals, duck.speciesOf, duck.mood);
+  const dialogs = new Function(...keys, ...Object.keys(duck), ...Object.keys(helpers), `${dialogsSrc}\nreturn { sortMenu, needsYou, workloadRows, workloadHeight, workloadView, todayView };`)(...vals, ...Object.values(duck), ...Object.values(helpers));
   const Agents = new Function(...keys, ...Object.keys(duck), ...Object.keys(helpers), ...Object.keys(dialogs), `${mainSrc}\nreturn __default__;`)(...vals, ...Object.values(duck), ...Object.values(helpers), ...Object.values(dialogs));
   const WorkspaceStatus = new Function(...keys, `${statusSrc}\nreturn __default__;`)(...vals);
 
   return { state, duck, helpers, dialogs, Agents, WorkspaceStatus };
 }
+
+test("Lite startup has no external integrations and hidden refreshes do not start work", async () => {
+  const { Agents, WorkspaceStatus, state } = makeHarness({ checking: false, platform: "linux" });
+  const callbacks = [];
+  const pending = [];
+  let redraws = 0;
+  const cx = {
+    notify() { redraws++; },
+    spawn(task) { pending.push(task(cx)); },
+    timer: { every(ms, task) { callbacks.push(task); } },
+  };
+  const view = new Agents();
+  view.init({}, cx);
+  assert.equal(pending.length, 3); // figures, names and command listener
+  assert.equal(WorkspaceStatus.prototype.init, undefined);
+  await Promise.all(pending.slice(0, 2));
+  const previous = redraws;
+  state.visible = false;
+  for (const callback of callbacks) await callback(cx);
+  assert.equal(redraws, previous);
+  assert.equal(pending.length, 3);
+  state.visible = true;
+  for (const callback of callbacks) await callback(cx);
+  assert.equal(pending.length, 5);
+  await Promise.all(pending.slice(3));
+  assert.ok(redraws > previous);
+});
+
+test("Pi has its own sprite in both mods and renders each activity state", () => {
+  assert.equal(read("mods/company-agents/duck.js"), read("mods/company-pane/duck.js"));
+  const { duck, helpers } = makeHarness();
+  const species = duck.speciesOf(helpers.progOf({status: {app: "pi"}}));
+  assert.equal(species, "lynx");
+  for (const status of ["idle", "working", "blocked", "done"]) {
+    const view = duck.duckMood(duck.mood(status), 48, { species });
+    assert.ok(nodes(view).some(n => n.attrs.bg === "#94e2d5"));
+    assert.ok(nodes(view).some(n => n.attrs.loop));
+  }
+});
+
+test("clash checks skip single desks and hidden windows, resume when visible", async () => {
+  let scans = 0;
+  const { Agents, state } = makeHarness({ snapshot: async () => { scans++; return new Map(); } });
+  const view = new Agents();
+  const cx = { notify() {}, spawn() {}, timer: { every() {} } };
+  view.init({}, cx);
+  for (const pane of ["one", "two"]) {
+    state.agents.push({address: pane, pane});
+    state.panes.push({pane, cwd: "/project"});
+    state.visible = pane === "one";
+    await view.scan(cx);
+    assert.equal(scans, 0);
+  }
+  state.visible = true;
+  await view.scan(cx);
+  assert.equal(scans, 1);
+});
 
 test("activityAll collects recursive live descendants with cycle protection and stops at placed desks", () => {
   const { helpers } = makeHarness();

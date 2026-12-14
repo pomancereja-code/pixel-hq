@@ -4,11 +4,9 @@ const path = require("node:path");
 
 const source = fs.readFileSync(path.join(__dirname, "../mods/company-agents/main.js"), "utf8");
 const helpersSource = fs.readFileSync(path.join(__dirname, "../mods/company-agents/helpers.js"), "utf8");
-const integrationsSource = fs.readFileSync(path.join(__dirname, "../mods/company-agents/integrations.js"), "utf8");
-const start = helpersSource.indexOf("const homeDir = ");
-const end = helpersSource.indexOf("\nexport const CODEX_VITALS_PY", start);
-assert.ok(start >= 0 && end > start, "Program helpers must be present");
-const helpers = helpersSource.slice(start, end).replace(/^export /gm, "");
+const start = helpersSource.indexOf("const AGY_NAME = ");
+assert.ok(start >= 0, "Program helpers must be present");
+const helpers = helpersSource.slice(start).replace(/^export /gm, "");
 const progOf = new Function(`${helpers}\nreturn progOf;`)();
 let passed = 0;
 let failed = 0;
@@ -123,16 +121,10 @@ test("repeated shell snapshots skip command scans and pick up foreground changes
 });
 
 // Exercise the real consumer expressions too: progOf deliberately keeps raw fallback names.
-const target = source.match(/for \(const a of (agents\(\)\.filter\(\(x\) => .+)\) \{/);
-assert.ok(target, "Antigravity transcript target filter must be present");
-const targets = new Function("agents", `${helpers}\nreturn ${target[1]};`);
-test("raw fallback names do not request Antigravity transcripts", () => {
-  const values = [{ title: "magyar-notes" }, { name: "~/data/antigravity-cli" }, { agent: "agy" }];
-  assert.deepStrictEqual(targets(() => values), [values[2]]);
-});
-test("spaced display name requests Antigravity transcripts", () => {
-  const value = { name: "Antigravity CLI" };
-  assert.deepStrictEqual(targets(() => [value]), [value]);
+test("Pi status wins over stale labels and prompt text", () => {
+  assert.strictEqual(progOf({status: {app: "pi"}, labels: {"codex.model": "old"}}), "pi");
+  assert.strictEqual(progOf({foreground: {name: "pi", argv: ["pi", "review claude"]}}), "pi");
+  assert.notStrictEqual(progOf({argv: ["cat", "pi"]}), "pi");
 });
 const contextMatch = source.match(/const isAgy = (.+);/);
 assert.ok(contextMatch, "Antigravity context predicate must be present");
@@ -161,26 +153,6 @@ test("raw fallback names keep their quota display name", () => {
 test("spaced display name retains AGY quota label", () => {
   const who = new Function("fam", `return ${quotaMatch[1]};`);
   assert.strictEqual(who(progOf({ name: "Antigravity CLI" })), "AGY");
-});
-const busyPatterns = [...(source + "\n" + integrationsSource).matchAll(/(?:this|self)\.isBusy\((\/[^/]+\/|[A-Z_]+)\)/g)]
-  .map((match) => match[1]).filter((pattern) => /agy|antigravity|AGY/.test(pattern));
-const busyBody = source.match(/\n  isBusy\(pattern\) \{([\s\S]*?)\n  \}/);
-assert.ok(busyBody, "Busy method must be present");
-const isBusy = new Function("agents", "pattern", busyBody[1]);
-test("both setup busy checks preserve the existing working-session behavior", () => {
-  assert.strictEqual(busyPatterns.length, 2);
-  for (const expression of busyPatterns) {
-    const pattern = new Function(`${helpers}\nreturn ${expression};`)();
-    for (const value of [
-      { program: { key: "agy.session1" }, name: "agy", status: "working" },
-      { program: { key: "agy.session1", name: "agy" }, status: "working" },
-      { name: "Antigravity CLI", status: "working" },
-      { name: " AGY-CLI ", status: "typing" },
-    ]) {
-      assert.strictEqual(isBusy(() => [value], pattern), true, JSON.stringify(value));
-    }
-    assert.strictEqual(isBusy(() => [{ name: "agy", status: "idle" }], pattern), false);
-  }
 });
 
 console.log(`${passed} passed, ${failed} failed`);

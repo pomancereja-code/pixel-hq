@@ -8,7 +8,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView } from "gpui-base";
-import { hc, exec, home, readTextFile, theme, props, closeOverlay } from "herdr";
+import { checking, window, hc, exec, home, readTextFile, theme, props, closeOverlay } from "herdr";
 
 const notch = (c, [l, r, t, b]) => [
   div().absolute().left(l + 2).right(r + 2).top(t).bottom(b).bg(c),
@@ -81,17 +81,18 @@ export default class MachineAdd extends View {
     this.input.on("focus", (_e, cx) => { this.inputFocused = true; cx.notify(); });
     this.input.on("blur", (_e, cx) => { this.inputFocused = false; cx.notify(); });
     this.input.focus();
-    cx.timer.after(600, () => this.input.focus());
+    if (!checking()) cx.timer.after(600, () => this.input.focus());
     this.macs = {}; // target -> { name, core } for an added Mac
     this.opened = {};
     this.handle = cx.focus_handle();
+    if (checking()) return;
     cx.spawn(async (cx) => {
       this.hosts = await parseConfig(await readTextFile(`${home()}/.ssh/config`).catch(() => null));
       await this.refresh();
       cx.notify();
     });
     cx.timer.every(3000, (cx) => {
-      if ((!this.pending.size && !this.added.length) || this.refreshing) return;
+      if (window()?.visible === false || (!this.pending.size && !this.added.length) || this.refreshing) return;
       this.refreshing = true;
       cx.spawn(async (cx) => {
         try {

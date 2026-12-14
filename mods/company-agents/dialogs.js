@@ -1,10 +1,9 @@
 import { div, svg } from "gpui-kit";
-import { v_flex, h_flex, TextView } from "gpui-base";
+import { v_flex, h_flex } from "gpui-base";
 import { agents, terminals, panes, spaces, run, shared, setShared, closeOverlay, props } from "herdr";
 import { box, clean, leadPanes, title, SORTS, sortOf, activityAll, blockedSubAgents, dayKey, freshDay, duration, progOf } from "./helpers.js";
 import { figureFor, load } from "./figures.js";
 import { speciesOf } from "./duck.js";
-import { getPixelHqChangelog } from "./updater.js";
 
 export function sortMenu(self, t) {
   const on = sortOf().id;
@@ -462,28 +461,4 @@ export function todayView(self, t) {
             .child(line("Waiting on you", String(list.filter((a) => a.status === "blocked").length + blockedSubAgents(terminals(), list).length)))
         )
     );
-}
-
-export function changelog(self, t) {
-  const log = getPixelHqChangelog(self.installedRelease, shared("pixel-hq.new-version"), shared("pixel-hq.updated"));
-  const entries = log?.entries ?? [];
-  return div().id("changelog").relative().size_full()
-    .children(box(t.raised, t.chrome, t.surface))
-    .child(v_flex().relative().size_full()
-      .child(h_flex().flex_none().items_center().justify_between().gap(16).px(16).py(12)
-        .border_b(1).border_color(t.raised).font_family("JetBrains Mono")
-        .child(v_flex().gap(6)
-          .child(div().font_bold().text_size(15).text_color(t.foreground).child("PIXEL HQ CHANGELOG"))
-          .child(div().font_bold().text_size(12).text_color(t.accent).child(log?.label ?? "Loading release notes…")))
-        .child(div().id("changelog-close").relative().cursor_pointer().px(12).py(7).children(box("#45475a", "#181825", "#11111b")).text_size(11).text_color(t.muted)
-          .hover(s => s.text_color(t.foreground)).on_click(() => closeOverlay(props()?.overlay)).child("CLOSE")))
-      .child(v_flex().id("changelog-entries").flex_1().min_h(0).overflow_y_scrollbar().p(16)
-        .child(v_flex().w_full().gap(12)
-          .when(Boolean(log && !entries.length), el =>
-            el.child(div().text_size(12).text_color(t.muted).child("No release notes published for this update.")))
-          .children(entries.map(({ version, notes }) =>
-            v_flex().relative().flex_none().gap(8).p(14).children(box("#45475a", "#151622", "#11111b"))
-              .when(entries.length > 1, el => el.child(div().font_bold().text_size(12).text_color(t.accent).child(`v${version}`)))
-              .child(TextView.markdown(`release-notes-${version}`, notes || "No release notes published.").raw_html(false).scrollable(false))
-          )))));
 }

@@ -1,7 +1,7 @@
 // A lazy file browser for the focused pane's folder, with bounded read-only previews.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props } from "herdr";
+import { checking, spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props } from "herdr";
 
 const notch = (c, [l, r, t, b]) => [
   div().absolute().left(l + 2).right(r + 2).top(t).bottom(b).bg(c),
@@ -98,11 +98,11 @@ export default class Files extends View {
     this.saved = new Map();
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {};
     this.refresh(cx);
-    cx.timer.every(500, cx => this.refreshIfDue(cx));
+    if (!checking()) cx.timer.every(500, cx => this.refreshIfDue(cx));
   }
 
   refreshIfDue(cx) {
-    const active = window()?.active !== false, context = this.context;
+    const active = window()?.visible !== false && window()?.active !== false, context = this.context;
     const refocused = active && this.windowActive === false;
     this.windowActive = active;
     if (!context) return;
@@ -147,6 +147,7 @@ export default class Files extends View {
   }
 
   refresh(cx) {
+    if (checking()) return;
     const { cwd, on } = location(), next = key();
     const visiting = next !== this.context?.key;
     if (visiting) {

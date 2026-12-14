@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { v_flex } from "gpui-base";
-import { agents, terminals, focused, run, shared, setShared, openOverlay, props, window, layout, exec, readTextFile, hc } from "herdr";
+import { agents, terminals, focused, run, shared, setShared, openOverlay, props, window, layout } from "herdr";
 import { speciesOf, mood } from "./duck.js";
 
 export const openFigures = (space) => openOverlay({ mod: "company-agents", kind: "dialog", frame: "none", width: 860, height: 640, props: { figures: true, ...(space ? { space } : {}) } });
@@ -180,11 +180,6 @@ export function vitalsBars(t, ctx, id, width) {
     .when(ctx.quota != null, (el) => el.child(thinBar(t, ctx.quota, spColor(t, ctx.quota), width)));
 }
 
-// Reads the Antigravity transcript for a workspace: the last conversation the CLI logged for it, then the last
-// usage line with token counts. Pure file reads through the mod's own file API, so it behaves the same on every
-// platform (the former lsof-based path needed sh and Unix).
-export const homeDir = () => process.env.HOME ?? process.env.USERPROFILE ?? "";
-export const agyHome = () => process.env.AGY_HOME ?? `${homeDir()}/.gemini/antigravity-cli`;
 export const AGY_NAME = /^(antigravity|agy)(-cli)?$/;
 export const hasIdentity = (value, pattern) => {
   if (!Array.isArray(value)) return pattern.test(String(value).trim().toLowerCase().replace(/[\s_]+/g, "-"));
@@ -224,6 +219,9 @@ export const progOf = (a) => {
   const fg = a?.foreground;
   const fgArgv = Array.isArray(fg?.argv) ? fg.argv : [];
   const argv = Array.isArray(a?.argv) ? a.argv : [];
+  // Prefer the OSC reporter over stale model labels, titles or prompt arguments.
+  const app = a?.report?.app ?? a?.status?.app ?? a?.app ?? a?.program?.key ?? a?.agent ?? fg?.name;
+  if (typeof app === "string" && /^pi$/i.test(app)) return "pi";
   const pool = [
     a?.program?.key,
     a?.program?.name,
@@ -248,152 +246,4 @@ export const progOf = (a) => {
     programFamilies.set(key, family);
   }
   return family ?? String(a?.program?.key ?? a?.program?.name ?? a?.agent ?? fg?.name ?? a?.name ?? a?.title ?? "");
-};
-
-export const CODEX_VITALS_PY = `import glob, json, os, subprocess, sys, time
-pid_str = sys.argv[1].strip() if len(sys.argv) > 1 else ""
-cwd = sys.argv[2].strip() if len(sys.argv) > 2 else ""
-home = os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex")
-sessions_dir = os.path.join(home, "sessions")
-fpath = None
-if pid_str and pid_str.isdigit():
-  try:
-    r = subprocess.run(["lsof", "-p", str(pid_str), "-Fn"], capture_output=True, text=True, timeout=2)
-    if r.returncode == 0:
-      for line in r.stdout.splitlines():
-        if line.startswith("n") and "/rollout-" in line and line.endswith(".jsonl"):
-          cand = line[1:].strip()
-          if os.path.isfile(cand):
-            fpath = cand
-            break
-  except Exception: pass
-if not fpath and os.path.isdir(sessions_dir):
-  files = glob.glob(os.path.join(sessions_dir, "**", "rollout-*.jsonl"), recursive=True)
-  if files:
-    files.sort(key=lambda x: os.path.getmtime(x), reverse=True)
-    if cwd:
-      norm_cwd = cwd.replace('\\\\', '/').rstrip('/')
-      for cand in files[:40]:
-        try:
-          with open(cand, "r", encoding="utf-8") as f:
-            first = f.readline()
-            if f'"cwd":"{cwd}"' in first or f'"cwd": "{cwd}"' in first or norm_cwd in first.replace('\\\\\\\\', '/'):
-              fpath = cand
-              break
-        except Exception: pass
-    if not fpath:
-      fpath = files[0]
-model = None
-token_ev = None
-if fpath and os.path.isfile(fpath):
-  for _ in range(3):
-    try:
-      with open(fpath, "r", encoding="utf-8") as f:
-        for line in f:
-          if '"model":' in line:
-            try:
-              d = json.loads(line)
-              p = d.get("payload") or {}
-              m = p.get("model") or (p.get("thread_settings") or {}).get("model") or ((p.get("state") or {}).get("collaboration_mode") or {}).get("model")
-              if m and isinstance(m, str): model = m
-            except Exception: pass
-          if '"type":"token_count"' in line:
-            try: token_ev = json.loads(line)
-            except Exception: pass
-      if token_ev and model: break
-    except Exception: pass
-    time.sleep(0.05)
-if not model:
-  cfg = os.path.join(home, "config.toml")
-  if os.path.isfile(cfg):
-    try:
-      for line in open(cfg, "r", encoding="utf-8"):
-        s = line.strip()
-        if s.startswith("model =") or s.startswith("model="):
-          model = s.split("=", 1)[1].strip().strip('"').strip("'")
-          break
-    except Exception: pass
-pct = None
-quota = None
-if token_ev:
-  info = (token_ev.get("payload") or {}).get("info") or {}
-  used = (info.get("last_token_usage") or {}).get("total_tokens") or (info.get("total_token_usage") or {}).get("total_tokens") or 0
-  win = info.get("model_context_window") or 0
-  if win > 0:
-    pct = max(0, min(100, round(used * 100 / win)))
-  rl = (token_ev.get("payload") or {}).get("rate_limits") or {}
-  primary = rl.get("primary") or {}
-  used_pct = primary.get("used_percent")
-  if isinstance(used_pct, (int, float)) and 0 <= used_pct <= 100:
-    quota = max(0, min(100, round(100 - used_pct)))
-print(json.dumps({"pct": pct, "model": model or "codex", "quota": quota}))
-`;
-
-export const AGY_VITALS_PY = `import json, os, sys
-cwd = sys.argv[1] if len(sys.argv) > 1 else ""
-home = os.environ.get("AGY_HOME") or os.path.expanduser("~/.gemini/antigravity-cli")
-hist = os.path.join(home, "history.jsonl")
-if os.path.exists(hist):
-  cid = None
-  needle = f'"workspace":"{cwd}"'
-  needle_sp = f'"workspace": "{cwd}"'
-  try:
-    for line in open(hist, "r", encoding="utf-8"):
-      if needle in line or needle_sp in line:
-        try:
-          d = json.loads(line)
-          if d.get("conversationId"): cid = d["conversationId"]
-        except Exception: pass
-  except Exception: pass
-  if cid:
-    tp = os.path.join(home, "brain", cid, ".system_generated", "logs", "transcript.jsonl")
-    if os.path.exists(tp):
-      last = None
-      try:
-        for line in open(tp, "r", encoding="utf-8"):
-          if '"input_tokens":' in line:
-            try: last = json.loads(line)
-            except Exception: pass
-        if last:
-          used = int(last.get("input_tokens") or 0) + int(last.get("cache_read_tokens") or 0)
-          pct = max(0, min(100, round(used * 100 / 1000000)))
-          print(json.dumps({"pct": pct, "model": last.get("model") or "agy"}))
-      except Exception: pass
-`;
-
-export const agyTranscriptVitals = async (cwd, machine) => {
-  if (!cwd) return null;
-  if (machine) {
-    try {
-      const r = await exec("python3", ["-c", AGY_VITALS_PY, cwd], { on: machine, timeout: 6000 }).catch(() => null);
-      if (r?.code === 0 && r.stdout) {
-        const ev = JSON.parse(r.stdout.trim().split("\n").pop());
-        if (ev && typeof ev.pct === "number") return ev;
-      }
-    } catch {}
-    return null;
-  }
-  let hist;
-  try { hist = await readTextFile(`${agyHome()}/history.jsonl`); } catch { return null; }
-  const needle = `"workspace":${JSON.stringify(cwd)}`;
-  let conversationId = null;
-  for (const line of String(hist).split("\n")) {
-    if (!line.includes(needle)) continue;
-    const m = line.match(/"conversationId":"([^"]+)"/);
-    if (m) conversationId = m[1];
-  }
-  if (!conversationId) return null;
-  let transcript;
-  try { transcript = await readTextFile(`${agyHome()}/brain/${conversationId}/.system_generated/logs/transcript.jsonl`); } catch { return null; }
-  const lines = String(transcript).split("\n");
-  for (let i = lines.length - 1; i >= 0; i--) {
-    if (!lines[i].includes('"input_tokens":')) continue;
-    try {
-      const ev = JSON.parse(lines[i]);
-      const used = (Number(ev?.input_tokens) || 0) + (Number(ev?.cache_read_tokens) || 0);
-      if (!(used > 0)) return null;
-      return { pct: Math.max(0, Math.min(100, Math.round((used * 100) / 1000000))), model: ev?.model ?? "agy" };
-    } catch { return null; }
-  }
-  return null;
 };

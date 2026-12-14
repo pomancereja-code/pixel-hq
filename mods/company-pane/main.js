@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, InputState, Input } from "gpui-base";
-import { panes, props, run, theme, home, layout, shared, setShared, appHome, readTextFile, writeTextFile } from "herdr";
+import { checking, window, panes, props, run, theme, home, layout, shared, setShared, appHome, readTextFile, writeTextFile } from "herdr";
 import { agentOf, duckMood, duckWidth, mood } from "./duck.js";
 
 const MONO = "JetBrains Mono";
@@ -50,7 +50,9 @@ export default class CompanyPane extends View {
     this.editing = null;
     this.frame = 0;
     this.file = `${appHome()}/pixel-hq-names.json`;
+    if (checking()) return;
     cx.timer.every(110, (cx) => {
+      if (window()?.visible === false) return;
       const p = this.me();
       if (p?.status === "working") {
         this.frame = (this.frame + 1) % 8;

@@ -5,7 +5,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { spaces, machines, panes, agents, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout } from "herdr";
+import { spaces, machines, panes, agents, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, checking, window, layout } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -128,6 +128,7 @@ export default class Spaces extends View {
     this.renaming = null;
     this.renameError = null;
     this.lineNames = [];
+    if (checking()) return;
     this.refreshMachines(cx);
     cx.timer.every(15000, cx => this.refreshMachines(cx));
     // Refresh only when the refs could have changed (see `due`).
@@ -135,6 +136,7 @@ export default class Spaces extends View {
   }
 
   checkNew(cx) {
+    if (window()?.visible === false) return;
     const now = Date.now();
     const sp = spaces();
     for (const s of sp) if (!this.shown.has(s.id)) this.born[s.id] ??= now;
@@ -184,6 +186,7 @@ export default class Spaces extends View {
   }
 
   refreshMachines(cx) {
+    if (window()?.visible === false) return;
     cx.spawn(async cx => {
       try { const r = await hc(["machine", "ls", "--json"]); if (r.code === 0) this.machines = (JSON.parse(r.stdout).machines ?? []).filter((m) => !m.temporary); } catch {}
       cx.notify();

@@ -1,6 +1,6 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, props, closeOverlay, keys, appHome, readTextFile } from "herdr";
+import { checking, run, props, closeOverlay, keys, appHome, readTextFile } from "herdr";
 
 const MONO = "JetBrains Mono, Menlo, monospace";
 
@@ -55,7 +55,6 @@ const HOTKEY_CATEGORIES = [
     category: "System & Palette",
     items: [
       { action: "app.palette", name: "Command Palette", desc: "Open global command palette" },
-      { action: "mod.open:company-music", name: "Pixel MusicBox", desc: "Toggle Pixel MusicBox player", customKeys: ["ctrl-shift-m"] },
       { action: "app.settings", name: "Settings", desc: "Open application settings" },
       { action: "app.help", name: "Help", desc: "Open help and documentation" },
       { action: "layout.toggle:sidebar", name: "Toggle Sidebar", desc: "Toggle left sidebar" },
@@ -87,6 +86,7 @@ export default class CompanyHotkeys extends View {
     this.rawKeys = null;
     this.handle = cx.focus_handle();
     this.handle.focus();
+    if (checking()) return;
 
     cx.spawn(async (cx) => {
       try {

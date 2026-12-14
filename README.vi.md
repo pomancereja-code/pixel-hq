@@ -1,3 +1,5 @@
+> **Bản Lite:** Tài liệu bên dưới chỉ dành cho bản gốc. Không dùng hướng dẫn cài đặt này cho Lite. Xem [README.md](README.md).
+
 <p align="center">
   <a href="README.md">English</a> · <b>Tiếng Việt</b>
 </p>

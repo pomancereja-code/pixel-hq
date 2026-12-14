@@ -3,7 +3,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { spaces, agents, run, theme, props, closeOverlay, nextCommand } from "herdr";
+import { checking, spaces, agents, run, theme, props, closeOverlay, nextCommand } from "herdr";
 
 const MONO = "JetBrains Mono, Menlo, monospace";
 
@@ -34,6 +34,7 @@ export default class CompanySwitcher extends View {
     this.handle = cx.focus_handle();
     this.handle.focus();
     this.input.focus();
+    if (checking()) return;
     cx.timer.after(200, () => this.input.focus());
 
     // Listen to nextCommand for cycling commands when Ctrl+` is pressed repeatedly

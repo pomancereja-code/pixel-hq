@@ -1,4 +1,6 @@
-# Pixel HQ
+# Pixel HQ — upstream reference only
+
+> **Lite:** do not follow the install or integration steps below in this branch. They describe the full upstream edition. See [README.md](README.md).
 
 Your coding agents as a small engineering company. Each agent is a pixel pet sitting on a chair
 at its own desk with a MacBook, in a dark office. Its pane header is a desk nameplate with
